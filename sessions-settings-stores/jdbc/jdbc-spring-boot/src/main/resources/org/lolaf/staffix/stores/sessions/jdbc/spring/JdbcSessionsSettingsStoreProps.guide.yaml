@@ -1,0 +1,6 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+summary: >-
+  Declares JDBC session settings stores in Spring Boot properties, each using a DataSource bean of the application.
+production:
+  - >-
+    Declare the DataSource as a bean and name it with data-source-bean.

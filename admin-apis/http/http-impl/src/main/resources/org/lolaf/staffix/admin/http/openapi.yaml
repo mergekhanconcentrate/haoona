@@ -1,0 +1,1659 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+openapi: 3.1.0
+info:
+  title: staffix HTTP admin API
+  description: >
+    Reads an engine's sessions and drives them. Each engine of a JVM is served under /engines/{instanceId}/, with its
+    own bearer token and, optionally, a read-only one allowed GET requests only. GET /engines/{instanceId}/ lists the
+    API versions served; every other path is under one, /v1 here. A session is always addressed by its name, its
+    main config's for an initiator, whichever config it runs. Operations answer once the engine has taken the
+    request, not once the session reached the new state: poll status to see it. Errors answer with an
+    application/problem+json body. Any path answers 405, with an Allow header, to a method it does not serve, and
+    500 when the engine fails to serve the request.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  version: "1"
+servers:
+  - url: /engines/{instanceId}
+    variables:
+      instanceId:
+        default: engine
+        description: The engine's FixEngineBuilder instance id.
+security:
+  - bearer: []
+paths:
+  /:
+    get:
+      summary: The engine and the API versions it serves
+      operationId: getEngine
+      responses:
+        '200':
+          description: The engine.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/sessions:
+    get:
+      summary: Every running session with what changes only with the sessions or their settings
+      operationId: getSessions
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The engine's sessions.
+          headers:
+            ETag:
+              description: The document's version, quoted.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineSessions'
+        '304':
+          description: Unchanged since the ETag sent in If-None-Match.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/status:
+    get:
+      summary: Every running session's state and sequence numbers
+      operationId: getStatus
+      responses:
+        '200':
+          description: The live state of the engine's sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/components:
+    get:
+      summary: The messages loggers and session plugins the engine was built with
+      description: >
+        Introspection, not a stable contract: each settings object has its simple class name as type and the plain
+        values of that class, which change with it. Values that look secret, and every headers value, are masked.
+      operationId: getComponents
+      responses:
+        '200':
+          description: The engine's components.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Components'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/schemas/session-settings:
+    get:
+      summary: The JSON Schema of a session's settings document, each field described, with its default
+      description: Values are resolved; no ${...} placeholder may stand in for one.
+      operationId: getSessionSettingsSchema
+      responses:
+        '200':
+          description: The schema.
+          content:
+            application/schema+json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/session-settings-stores:
+    get:
+      summary: The engine's session settings stores
+      operationId: getSessionSettingsStores
+      responses:
+        '200':
+          description: The session settings stores.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SessionSettingsStore'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/session-components:
+    get:
+      summary: What a session's settings can name, so a tool offers choices the engine resolves
+      operationId: getSessionComponents
+      responses:
+        '200':
+          description: The application factories, message stores, messages loggers and session plugins.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionComponents'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/sessions/meters:
+    get:
+      summary: The meters each running session publishes, by the name of the config it runs
+      operationId: getSessionsMeters
+      responses:
+        '200':
+          description: One element per running session.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [group, name, meters]
+                  properties:
+                    group:
+                      type: string
+                    name:
+                      type: string
+                    meters:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/Meter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/engine/meters:
+    get:
+      summary: The meters of the engine's own components, such as its high availability, tagged with the engine alone
+      operationId: getEngineMeters
+      responses:
+        '200':
+          description: The engine's meters; empty when no component publishes any.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Meter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/sessions/{group}/{name}/meters:
+    get:
+      summary: The meters the session publishes, its application's custom timers included once it asked for them
+      operationId: getSessionMeters
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '200':
+          description: The session's meters; empty without monitoring.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Meter'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/probes:
+    get:
+      summary: The session's probes, which change only when one is added or removed
+      operationId: getSessionProbes
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The session's probes, in the order they were added.
+          headers:
+            ETag:
+              description: The probes' version, quoted; the same as probesVersion in the status.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProbeDescription'
+        '304':
+          description: Unchanged since the ETag sent in If-None-Match.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/probes/states:
+    get:
+      summary: Where each of the session's probes stood at its last evaluation
+      operationId: getSessionProbeStates
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '200':
+          description: One state per probe evaluated at least once.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProbeStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/probes/{probe}/clear:
+    post:
+      summary: Clears the probe's ongoing alert, when its evaluator accepts it
+      description: The alert clears at the engine's next evaluation tick, published as manually cleared. A probe whose
+        condition is polled refuses, since it would only raise the alert again.
+      operationId: clearAlert
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+        - name: probe
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/engine/{component}/probes:
+    get:
+      summary: The probes of one of the engine's own components, which change only when one is added or removed
+      operationId: getComponentProbes
+      parameters:
+        - name: component
+          in: path
+          required: true
+          description: An engine component with probes, as listed in the status, such as ha.
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The component's probes, in the order they were added.
+          headers:
+            ETag:
+              description: The probes' version, quoted; the same as probesVersion in the status.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProbeDescription'
+        '304':
+          description: Unchanged since the ETag sent in If-None-Match.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/engine/{component}/probes/states:
+    get:
+      summary: Where each of the component's probes stood at its last evaluation
+      operationId: getComponentProbeStates
+      parameters:
+        - name: component
+          in: path
+          required: true
+          description: An engine component with probes, as listed in the status, such as ha.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One state per probe evaluated at least once.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProbeStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/engine/{component}/probes/{probe}/clear:
+    post:
+      summary: Clears the component probe's ongoing alert, when its evaluator accepts it
+      description: The alert clears at the engine's next evaluation tick, published as manually cleared. A probe whose
+        condition is polled refuses, since it would only raise the alert again.
+      operationId: clearComponentAlert
+      parameters:
+        - name: component
+          in: path
+          required: true
+          description: An engine component with probes, as listed in the status, such as ha.
+          schema:
+            type: string
+        - name: probe
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/alerts:
+    get:
+      summary: Every probe in alert across the engine
+      description: Fetch it again when alertsVersion in the status differs from the one held.
+      operationId: getAlerts
+      responses:
+        '200':
+          description: The engine's ongoing alerts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineAlerts'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/ha:
+    get:
+      summary: The engine's high availability
+      description: The role it acts on, and on a leader its followers' connections, on a follower its leader.
+      operationId: getHaStatus
+      responses:
+        '200':
+          description: The engine's high availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HaNodeStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/ha/sessions:
+    get:
+      summary: Every session configured with replication
+      description: On a leader whether a follower holds each, on a follower what it holds.
+      operationId: getHaSessions
+      responses:
+        '200':
+          description: The replicated sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HaSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/ha/electable:
+    post:
+      summary: Takes this node out of elections for maintenance, or puts it back
+      description: A node out of elections keeps voting but never leads. Refused when the leader election cannot,
+        as electableSupported in the high availability's status tells.
+      operationId: setHaElectable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ElectableRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/ha/switchover:
+    post:
+      summary: Hands leadership to a follower while this node keeps running
+      description: Once the follower holds every replicated session, this node logs its sessions out, sends its
+        followers every write and tells them so, which spares the successor the sequence number jump of a failover,
+        then has the leader election transfer leadership to it, the sync follower with the fewest writes left to store
+        unless to names one. Answers once it ended, at most the switchover timeout later. Refused unless this node
+        leads with a leader election that can transfer leadership.
+      operationId: switchoverHa
+      parameters:
+        - name: to
+          in: query
+          required: false
+          description: The node id of the follower to hand leadership to, a disaster-recovery copy included; 400 for
+            a node that is not a peer.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: How the switchover ended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwitchoverResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/ha/resync:
+    post:
+      summary: Sends every replicated session again to every follower, replacing its copy
+      description: Leader only. Until a follower holds a session again, its SYNC sends do not wait for that follower.
+        A session whose storage the follower shares, or which it refuses, is left as it is.
+      operationId: resyncHa
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/ha/sessions/{group}/{name}/resync:
+    post:
+      summary: Sends one replicated session again to every follower, replacing its copy
+      description: Leader only, as v1/ha/resync for this session. The session is named as v1/ha/sessions lists it, by
+        the config it runs, so an initiator running a backup is named after the backup. An initiator and an acceptor of
+        the same name are both re-synced. A session whose settings were changed to replicate it, but which was not
+        rebuilt since, is a conflict.
+      operationId: resyncHaSession
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/session-settings-stores/{storeId}/reload:
+    post:
+      summary: Reloads a session settings store and applies what changed to its sessions
+      description: >
+        A session whose settings were added starts, and one whose settings went is stopped. A session whose settings
+        changed is treated as by an update: rebuilt on them at once when disconnected, kept running on its old ones
+        until it next connects when live, unless restart asks for it now.
+      operationId: reloadSessionSettingsStore
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/restart'
+      responses:
+        '204':
+          description: Reloaded.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/session-settings-stores/{storeId}/sessions:
+    post:
+      summary: Adds a session to a session settings store, which starts it
+      operationId: addSession
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionSettings'
+      responses:
+        '201':
+          description: Added.
+          headers:
+            Location:
+              description: The new session, under sessions/{group}/{name}.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/announce:
+    post:
+      summary: Announces the engine to its console again
+      description: >
+        An engine announces itself on an interval on its own, except once its console answered that it is too old. This
+        makes it announce itself at once, then on the interval again unless it is refused again. The engine logs what
+        the console answered.
+      operationId: announceAgain
+      responses:
+        '202':
+          description: The engine is announcing itself.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/dictionaries/{dictionaryId}:
+    get:
+      summary: A dictionary a session config lists in sessions
+      operationId: getDictionary
+      parameters:
+        - name: dictionaryId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The dictionary in QuickFIX XML format.
+          headers:
+            ETag:
+              description: The dictionary's SHA-256, quoted.
+              schema:
+                type: string
+          content:
+            application/xml:
+              schema:
+                type: string
+        '304':
+          description: Unchanged since the ETag sent in If-None-Match.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/settings:
+    get:
+      summary: The session's settings as stored, secret application settings masked
+      description: An initiator running a backup answers its main config's settings, which every config runs on.
+      operationId: getSessionSettings
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionSettings'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Replaces the session's settings in the store holding them
+      description: >
+        A disconnected session is rebuilt on the new settings at once. A live one keeps running on its old settings
+        until it next connects (a reconnection, its session time window reopening, an operator's logout and logon),
+        unless restart asks for it now. A masked application setting keeps the value the session has. An acceptor
+        session's id (CompIDs, FIX version, name) may change, which replaces the session and so needs restart=true; an
+        initiator's is set by its targets.
+      operationId: updateSessionSettings
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+        - $ref: '#/components/parameters/restart'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionSettings'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      summary: Removes the session from the store holding it, which stops it
+      description: A live session is logged out and disconnected.
+      operationId: removeSession
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/application-settings:
+    get:
+      summary: The application settings the session's application declares
+      operationId: getApplicationSettings
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '200':
+          description: The declared settings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApplicationSetting'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/sessions/{group}/{name}/logon:
+    post:
+      summary: Logs the session on
+      operationId: logon
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/{group}/{name}/logout:
+    post:
+      summary: Logs the session out, until an operator logs it on again
+      operationId: logout
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/{group}/{name}/reset:
+    post:
+      summary: Resets the session's sequence numbers
+      operationId: reset
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/{group}/{name}/seqnums:
+    put:
+      summary: Sets the session's incoming and outgoing sequence numbers
+      operationId: setSeqNums
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeqNumsRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/{group}/{name}/messages:
+    post:
+      summary: Sends FIX messages on the session, in order
+      description: Stops at the first message the engine refuses, those before it having been sent; when several were
+        asked, the problem's detail starts with the refused one's position, e.g. "Message 2 of 3".
+      operationId: sendMessages
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/sessions/{group}/{name}/activate:
+    post:
+      summary: Switches an initiator session to one of its configs, its main one or a backup
+      operationId: activate
+      parameters:
+        - $ref: '#/components/parameters/group'
+        - $ref: '#/components/parameters/name'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActivateRequest'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: >
+        The engine's apiToken, random unless set, sent to the console in the announcement; or its readOnlyApiToken,
+        for GET requests only.
+  parameters:
+    group:
+      name: group
+      in: path
+      required: true
+      schema:
+        type: string
+    name:
+      name: name
+      in: path
+      required: true
+      description: The session's name, its main config's for an initiator, as in sessions.
+      schema:
+        type: string
+    restart:
+      name: restart
+      in: query
+      required: true
+      description: >
+        true restarts a live session whose settings changed on them now: it is logged out and reconnects on them.
+        false leaves it running, and it picks them up when it next connects. Required, so that no change interrupts a
+        session unasked.
+      schema:
+        type: boolean
+  responses:
+    Done:
+      description: Done.
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or wrong bearer token.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The read-only token cannot change anything.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: No such session, config, dictionary or API version, or no high availability.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Refused in the session's current state.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      required: [status, detail]
+      properties:
+        status:
+          type: integer
+        detail:
+          type: string
+    EngineInfo:
+      type: object
+      required: [engineId, apiVersions]
+      properties:
+        engineId:
+          type: string
+        staffixVersion:
+          type: string
+          description: Absent when the engine's jar does not say.
+        apiVersions:
+          type: array
+          items:
+            type: string
+          example: [v1]
+    EngineSessions:
+      type: object
+      required: [engineId, version, sessions]
+      properties:
+        engineId:
+          type: string
+        version:
+          type: string
+          description: The SHA-256 of the sessions as JSON; status reports it as sessionsVersion.
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionDescription'
+    SessionDescription:
+      type: object
+      required: [group, name, type, instanceId, configs]
+      properties:
+        group:
+          type: string
+        name:
+          type: string
+          description: The main config's name, unique within the group.
+        type:
+          type: string
+          enum: [INITIATOR, ACCEPTOR]
+        instanceId:
+          type: string
+          description: The initiator or acceptor serving the session.
+        configs:
+          type: array
+          description: An initiator's main config, then its backups; an acceptor's single config.
+          items:
+            $ref: '#/components/schemas/ConfigDescription'
+        messagesLoggerInstanceId:
+          type: string
+        monitoringInstanceId:
+          type: string
+          description: The session's monitoring plugin instance, absent when the session is not monitored.
+        sessionSettingsStore:
+          type: string
+          description: The session settings store holding the session's settings, absent when none does.
+    ConfigDescription:
+      type: object
+      required: [name, connectAddresses, identity, dictionaries]
+      properties:
+        name:
+          type: string
+        connectAddresses:
+          type: array
+          description: The host:port addresses an initiator config dials, an IPv6 host in brackets; empty for an acceptor.
+          items:
+            type: string
+        identity:
+          $ref: '#/components/schemas/FixIdentity'
+        dictionaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/DictionaryRef'
+    EngineStatus:
+      type: object
+      required: [engineId, sessionsVersion, alertsVersion, sessions, components]
+      properties:
+        engineId:
+          type: string
+        sessionsVersion:
+          type: string
+          description: The version of the sessions document these sessions belong to; fetch it again when it differs.
+        alertsVersion:
+          type: integer
+          format: int64
+          description: Moves with every alert raised, changed or cleared; fetch the alerts again when it differs.
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SessionStatus'
+        components:
+          type: array
+          description: The engine's own components with probes, such as its high availability.
+          items:
+            $ref: '#/components/schemas/ComponentStatus'
+    ComponentStatus:
+      type: object
+      required: [component, probesVersion]
+      properties:
+        component:
+          type: string
+        probesVersion:
+          type: string
+          description: The version of the component's probes; fetch them again when it differs.
+        alertLevel:
+          $ref: '#/components/schemas/AlertLevel'
+    SessionStatus:
+      type: object
+      required: [group, name, selectedConfig, desiredState, status, pendingSettingsUpdate, incomingSeqNum,
+                 outgoingSeqNum]
+      properties:
+        group:
+          type: string
+        name:
+          type: string
+          description: The main config's name, unique within the group.
+        selectedConfig:
+          type: string
+          description: The config running now.
+        desiredState:
+          type: string
+          description: LOGGED_OUT when an operator logged the session out.
+          enum: [LOGGED_IN, LOGGED_OUT]
+        status:
+          type: string
+          description: >
+            Where the session stands for an operator: tells an incident (logged out inside its session time) from a
+            planned pause (outside it) or an operator's logout.
+          enum: [LOGGED_IN, LOGGED_OUT_INSIDE_SESSION_TIME, LOGGED_OUT_OUTSIDE_SESSION_TIME, LOGGED_OUT_BY_OPERATOR]
+        pendingSettingsUpdate:
+          type: boolean
+          description: >
+            The session's settings were updated while it was live, without a restart, and it still runs on the old
+            ones. They apply when it next connects, or when an update with restart=true restarts it.
+        incomingSeqNum:
+          type: integer
+          format: int64
+        outgoingSeqNum:
+          type: integer
+          format: int64
+        probesVersion:
+          type: string
+          description: The version of the session's probes; fetch them again when it differs.
+        alertLevel:
+          $ref: '#/components/schemas/AlertLevel'
+    FixIdentity:
+      type: object
+      required: [fixVersion, sender, target]
+      properties:
+        fixVersion:
+          type: string
+          description: The BeginString, such as FIX.4.4 or FIXT.1.1.
+        defaultApplVerId:
+          type: string
+          description: The DefaultApplVerID code of a FIXT session.
+        sender:
+          $ref: '#/components/schemas/CompIds'
+        target:
+          $ref: '#/components/schemas/CompIds'
+    CompIds:
+      type: object
+      required: [compId]
+      properties:
+        compId:
+          type: string
+        subId:
+          type: string
+        locationId:
+          type: string
+    DictionaryRef:
+      type: object
+      required: [id, hash]
+      properties:
+        id:
+          type: string
+        hash:
+          type: string
+    SessionSettingsStore:
+      type: object
+      required: [instanceId, persistent]
+      properties:
+        instanceId:
+          type: string
+        persistent:
+          type: boolean
+          description: Whether a change made through this API survives the engine's restart.
+    Meter:
+      type: object
+      required: [name, type, description, tagKeys, percentiles, custom]
+      properties:
+        name:
+          type: string
+          description: As the monitoring plugin publishes it, such as messages.read.latency.
+        type:
+          type: string
+          enum: [TIMER, COUNTER, GAUGE]
+        description:
+          type: string
+        tagKeys:
+          type: array
+          description: Tags beyond the session's own, which split the meter into several series.
+          items:
+            type: string
+        unit:
+          type: string
+          description: A gauge's time unit, such as NANOSECONDS; absent for a timer, in the plugin's base time unit.
+        percentiles:
+          type: boolean
+          description: Whether the backend can compute quantiles of this timer.
+        custom:
+          type: boolean
+          description: Registered by the application rather than by the monitoring.
+    AlertLevel:
+      type: string
+      description: The worst first. Absent where nothing is wrong; new levels may be added.
+      enum: [WARNING, MAJOR, CRITICAL]
+    ProbeDescription:
+      type: object
+      required: [name, description, evaluationInterval, labels, onlyWhileActive]
+      properties:
+        name:
+          type: string
+          description: Unique within the session.
+        description:
+          type: string
+        evaluationInterval:
+          type: string
+          format: duration
+          description: ISO-8601 duration, such as PT1S.
+        reminderInterval:
+          type: string
+          format: duration
+          description: ISO-8601 duration an ongoing alert is published again at; absent for transitions only.
+        labels:
+          type: object
+          description: Carried on every alert of the probe for routing and grouping; empty when it has none.
+          additionalProperties:
+            type: string
+        runbookUrl:
+          type: string
+          format: uri
+          description: What to do about the probe's alerts; absent when it has none.
+        onlyWhileActive:
+          type: boolean
+          description: Evaluated only while its scope is active (a session while LOGGED_IN), suspended otherwise.
+    ProbeStatus:
+      type: object
+      required: [probe, suspended]
+      properties:
+        probe:
+          type: string
+        level:
+          $ref: '#/components/schemas/AlertLevel'
+        message:
+          type: string
+          description: The ongoing problem; absent while the probe is normal.
+        since:
+          type: string
+          format: date-time
+          description: When the ongoing alert was raised, kept across level changes.
+        lastEvaluation:
+          type: string
+          format: date-time
+          description: Absent for a probe suspended before its first evaluation.
+        suspended:
+          type: boolean
+          description: Not evaluated while the session is not logged in; the probe is then normal and lastEvaluation predates the logout.
+    EngineAlerts:
+      type: object
+      required: [engineId, alertsVersion, alerts]
+      properties:
+        engineId:
+          type: string
+        alertsVersion:
+          type: integer
+          format: int64
+          description: These alerts are at least as recent as this version.
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActiveAlert'
+    ActiveAlert:
+      type: object
+      description: Carries either the engine component the probe belongs to, or the session's group, name and
+        selectedConfig.
+      required: [probe, level, message, since]
+      properties:
+        component:
+          type: string
+          description: The engine component the probe belongs to, such as ha; absent for a session's probe.
+        group:
+          type: string
+        name:
+          type: string
+          description: The main config's name, unique within the group.
+        selectedConfig:
+          type: string
+          description: The config the alert was raised on.
+        probe:
+          type: string
+        level:
+          $ref: '#/components/schemas/AlertLevel'
+        message:
+          type: string
+        since:
+          type: string
+          format: date-time
+        runbookUrl:
+          type: string
+          format: uri
+          description: The probe's runbook; absent when it has none.
+    HaNodeStatus:
+      type: object
+      required: [nodeId, role, epoch, leadershipValid, leaderElectionType, transferLeadershipSupported, electableSupported,
+        electable, peers, syncFollowers, followerConnections, droppedFollowers, sessionSettingsDifferences, lanePositions]
+      properties:
+        nodeId:
+          type: string
+        pairName:
+          type: string
+          description: The same on every node of a pair, absent when the pair is unnamed.
+        role:
+          type: string
+          enum: [LEADER, FOLLOWER, UNKNOWN]
+          description: The role the engine acts on, which trails the election's while it changes over.
+        epoch:
+          type: integer
+          format: int64
+          description: The election's epoch, -1 when unknown.
+        leaderId:
+          type: string
+        leadershipValid:
+          type: boolean
+          description: This node can still prove it leads; a leader that cannot stops its sessions.
+        leaderElectionType:
+          type: string
+          description: The leader election's implementation.
+        switchoverMaxDuration:
+          type: string
+          format: duration
+          description: The longest a switchover can take, from waiting for a follower ready to lead to leadership leaving this node.
+        monitoringInstanceId:
+          type: string
+          description: The instance of the monitoring plugin publishing the node's own meters; absent when it publishes none.
+        roleSince:
+          type: string
+          format: date-time
+          description: When the engine took its role; absent before it took any.
+        transferLeadershipSupported:
+          type: boolean
+          description: The leader election can hand leadership over, for a planned switchover.
+        electableSupported:
+          type: boolean
+          description: The leader election lets this node decline to stand, for maintenance.
+        electable:
+          type: boolean
+          description: This node stands for election.
+        peers:
+          type: array
+          description: The other nodes, by node id; while this node leads, the followers it expects, connected or not.
+          items:
+            type: string
+        syncFollowers:
+          type: array
+          description: >-
+            The followers a SYNC send waits for, this node left out; empty makes every follower one. Listed whether
+            connected or not, so one that is down still shows.
+          items:
+            type: string
+        followerConnections:
+          type: array
+          description: The connections of the followers to this node, one entry per follower and lane, while it leads.
+          items:
+            $ref: '#/components/schemas/HaFollowerConnection'
+        droppedFollowers:
+          type: array
+          description: While this node leads, the followers it dropped as too slow and not back in sync since.
+          items:
+            $ref: '#/components/schemas/HaDroppedFollower'
+        sessionSettingsDifferences:
+          type: array
+          description: While this node follows, how its session settings differ from the leader's.
+          items:
+            $ref: '#/components/schemas/HaSessionSettingsDifference'
+        leader:
+          $ref: '#/components/schemas/HaLeader'
+        lanePositions:
+          type: array
+          description: >-
+            While this node does not lead, the last write it holds on each lane, kept with the leader down, to choose
+            which follower to promote.
+          items:
+            $ref: '#/components/schemas/HaLanePosition'
+    HaFollowerConnection:
+      type: object
+      required: [lane, address, connected, inSync, syncFollower, snapshotInProgress, unsentBytes, appliedOffset, lagNanos,
+        catchUpNanos]
+      properties:
+        nodeId:
+          type: string
+          description: Absent until the follower said.
+        lane:
+          type: integer
+          description: The lane, each carrying its own share of the sessions over its own connection.
+        address:
+          type: string
+        connected:
+          type: boolean
+          description: Streaming the leader's writes.
+        inSync:
+          type: boolean
+          description: >-
+            Holds every session of the lane in sync: a failover to it loses nothing acknowledged if it is also a sync
+            follower.
+        syncFollower:
+          type: boolean
+          description: >-
+            One of the followers a SYNC send waits for; a disaster-recovery copy is not, and may lack what a SYNC send
+            acknowledged.
+        snapshotInProgress:
+          type: boolean
+        unsentBytes:
+          type: integer
+          format: int64
+          description: >-
+            Bytes the leader wrote and has not sent this follower yet, -1 before it started sending. Reaching the
+            replication log's capacity makes the leader's writes wait, then drops the follower, which a snapshot then
+            catches up.
+        appliedOffset:
+          type: integer
+          format: int64
+          description: >-
+            The offset in the lane's replication log of the last write the follower applied, -1 before it applied one
+            of this leadership's. Only the gap between two followers of a lane means anything, in bytes of that log.
+        lagNanos:
+          type: integer
+          format: int64
+          description: >-
+            How long the follower has been behind a write it has not applied yet, 0 when caught up. It grows while the
+            follower is stalled, which inSync, as of its last ack, does not show.
+        catchUpNanos:
+          type: integer
+          format: int64
+          description: >-
+            How long the lane's last return to sync took, after connecting, a re-sync or a session added, snapshots
+            included: how long a failover to it would have lost writes. -1 before the first.
+        cipher:
+          type: string
+          description: >-
+            What encrypts and authenticates the lane: the cipher, its key size and, for a stream cipher, its MAC,
+            such as "AES/CTR/NoPadding 256 HmacSHA256". Absent while the lane is not connected or replicates in clear.
+    HaLanePosition:
+      type: object
+      description: >-
+        The last write a follower holds on one lane. Two followers' positions compare only at the same epoch and
+        leadership, the offset being in the log of the leadership that sent it.
+      required: [lane, epoch, leadership, offset]
+      properties:
+        lane:
+          type: integer
+        epoch:
+          type: integer
+          format: int64
+          description: 0 before the follower applied any write.
+        leadership:
+          type: integer
+          format: int64
+          description: The random id its leader drew on starting to lead; 0 before the follower applied any write.
+        offset:
+          type: integer
+          format: int64
+          description: The write's offset in the lane's replication log, -1 for none since the lane last connected without resuming.
+    HaSessionSettingsDifference:
+      type: object
+      required: [store, fixSessionType, fixSessionId, kind]
+      properties:
+        store:
+          type: string
+          description: The instance id of the session settings store.
+        fixSessionType:
+          type: string
+          enum: [INITIATOR, ACCEPTOR]
+        fixSessionId:
+          type: string
+        kind:
+          type: string
+          enum: [MISSING_HERE, EXTRA_HERE, DIFFERENT]
+    HaDroppedFollower:
+      type: object
+      description: >-
+        A follower's lane dropped for reading its replication log so slowly that a write waited logFullTimeout for it.
+      required: [nodeId, lane, droppedAt]
+      properties:
+        nodeId:
+          type: string
+        lane:
+          type: integer
+        droppedAt:
+          type: string
+          format: date-time
+        heldOffUntil:
+          type: string
+          format: date-time
+          description: Until when it is refused, so its resync does not add to the load; absent once it may connect.
+    HaLeader:
+      type: object
+      description: The leader as its follower sees it, over all lanes.
+      required: [address, connected, inSync]
+      properties:
+        leaderId:
+          type: string
+          description: Absent until the leader said.
+        address:
+          type: string
+        connected:
+          type: boolean
+        inSync:
+          type: boolean
+          description: Holds every replicated session in full.
+        cipher:
+          type: string
+          description: >-
+            What encrypts and authenticates every lane: the cipher, its key size and, for a stream cipher, its MAC.
+            Absent while a lane is not connected or replicates in clear.
+    HaSession:
+      type: object
+      required: [group, name, fixSessionType, replicationMode, replicationAckTimeout, replicationQuorum, unencryptedMessageTypes, inSync,
+                 lastSendUnacknowledged, unacknowledgedSends, nextIncomingSeqNum, nextOutgoingSeqNum, handedOver, pendingWrites, lostWrites]
+      properties:
+        group:
+          type: string
+        name:
+          type: string
+        fixSessionType:
+          type: string
+          enum: [INITIATOR, ACCEPTOR]
+        replicationMode:
+          type: string
+          enum: [ASYNC, SYNC_RECEIVED, SYNC_APPLIED]
+        replicationAckTimeout:
+          type: string
+          format: duration
+        replicationQuorum:
+          type: integer
+          description: How many sync followers a SYNC send waits for, the first to acknowledge; 0 waits for every one in sync.
+        unencryptedMessageTypes:
+          type: array
+          items:
+            type: string
+          description: MsgType(35) values an encrypted replication sends unencrypted, still authenticated; "*" for all.
+        inSync:
+          type: boolean
+          description: On a leader, a follower holds it in sync; on a follower, it holds it in full.
+        notReplicatedReason:
+          type: string
+          description: Why it is not replicated; absent when it is.
+        lastSendUnacknowledged:
+          type: boolean
+          description: A leader's SYNC session whose last send went out without the follower's ack.
+        unacknowledgedSends:
+          type: integer
+          format: int64
+          description: A leader's SYNC sends that went out without the followers' acks, on a timeout or with too few in sync.
+        nextIncomingSeqNum:
+          type: integer
+          format: int64
+          description: As replicated to this follower, -1 on a leader.
+        nextOutgoingSeqNum:
+          type: integer
+          format: int64
+          description: As replicated to this follower, -1 on a leader.
+        handedOver:
+          type: boolean
+          description: The old leader stopped cleanly with this follower holding it in full, so taking over keeps its seqnum.
+        pendingWrites:
+          type: integer
+          format: int64
+          description: Writes this follower's store has accepted and not stored yet, which it must store before it can lead. 0 on a leader.
+        lostWrites:
+          type: integer
+          format: int64
+          description: Messages this node's store gave up on since its last reset, which a resend gap fills. Clearing the messages-lost alert acknowledges them on a leader; a re-sync clears them on the follower, by copying the leader's store, holes included.
+    SessionComponents:
+      type: object
+      required: [applicationFactories, messagesStores, messagesLoggers, messagesPipelines, alertsPublishers, sessionsPlugins]
+      properties:
+        applicationFactories:
+          type: array
+          description: For fixApplicationFactoryInstanceId, each with the ids it takes as fixApplicationInstanceId.
+          items:
+            type: object
+            required: [instanceId, applicationIds]
+            properties:
+              instanceId:
+                type: string
+              applicationIds:
+                type: array
+                items:
+                  type: string
+        messagesStores:
+          type: array
+          description: For fixMessageStoreInstanceId.
+          items:
+            type: string
+        messagesLoggers:
+          type: array
+          description: For fixMessageLoggerInstanceId.
+          items:
+            type: string
+        messagesPipelines:
+          type: array
+          description: For fixMessagesPipelineInstanceId. Always holds default, the session's own thread when no pipeline is registered under it.
+          items:
+            type: string
+        alertsPublishers:
+          type: array
+          description: For fixAlertsPublisherInstanceId.
+          items:
+            type: string
+        sessionsPlugins:
+          type: array
+          description: For fixSessionPluginsInstanceIds, whose keys are the plugin types.
+          items:
+            type: object
+            required: [instanceId, pluginTypes]
+            properties:
+              instanceId:
+                type: string
+              pluginTypes:
+                type: array
+                description: Full class names, as the settings key them.
+                items:
+                  type: string
+    SessionSettings:
+      type: object
+      description: A session settings document, described by GET /v1/schemas/session-settings.
+    ApplicationSetting:
+      type: object
+      required: [id, secret]
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        secret:
+          type: boolean
+          description: Its value is masked in the session's settings.
+    Components:
+      type: object
+      required: [messagesLoggers, sessionsPlugins]
+      properties:
+        messagesLoggers:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmitterSettings'
+        sessionsPlugins:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/EmitterSettings'
+              - type: object
+                required: [pluginTypes]
+                properties:
+                  pluginTypes:
+                    type: array
+                    description: The simple class names of the plugin types it serves, a wrapper's delegates included.
+                    items:
+                      type: string
+    EmitterSettings:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          description: The settings' simple class name.
+      additionalProperties: true
+    ResetRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [LOGOUT_LOGON_RESET_NUM_FLAG, RESET_SEQUENCE, RESET_SEQUENCE_IN_SESSION]
+    SeqNumsRequest:
+      type: object
+      description: Either may be left out.
+      properties:
+        incoming:
+          type: integer
+          format: int64
+        outgoing:
+          type: integer
+          format: int64
+    SwitchoverResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [TRANSFERRED, NO_FOLLOWER_IN_SYNC, FOLLOWER_STORE_BEHIND, NOT_HANDED_OVER, NOT_TRANSFERRED]
+          description: TRANSFERRED, this node now follows; NO_FOLLOWER_IN_SYNC and FOLLOWER_STORE_BEHIND, nothing was changed; NOT_HANDED_OVER
+            and NOT_TRANSFERRED, this node leads its sessions again.
+    ElectableRequest:
+      type: object
+      required: [electable]
+      properties:
+        electable:
+          type: boolean
+          description: False takes the node out of elections, true puts it back.
+    ActivateRequest:
+      type: object
+      required: [config]
+      properties:
+        config:
+          type: string
+          description: The config to switch to, the session's main one or a backup.
+    SendMessageRequest:
+      type: object
+      required: [messages, separator]
+      properties:
+        messages:
+          type: array
+          minItems: 1
+          items:
+            type: string
+          example: [35=B|148=hello|]
+        separator:
+          type: string
+          minLength: 1
+          maxLength: 1
+          description: The field separator used in the messages, such as SOH or |.
+        possDup:
+          type: boolean
+          default: false

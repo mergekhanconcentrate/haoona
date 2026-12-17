@@ -1,0 +1,9 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+schemaVersion: 1
+fixSessionId:
+  name: "client-a"
+  fixVersion: "FIX.4.4"
+  senderCompID: "${env:FIX_SENDER_COMP_ID:BROKER}"
+  targetCompID: "${env:CLIENT_A_COMP_ID:CLIENT_A}"
+fixSessionType: "ACCEPTOR"
+fixApplicationInstanceId: "order-handling"

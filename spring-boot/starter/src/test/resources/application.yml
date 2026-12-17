@@ -1,0 +1,50 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+staffix:
+  enabled: true
+  engine:
+    instance-id: default
+    disconnected-sessions-executor-bean: offlineSessionsExecutor
+
+  acceptors:
+    primary:
+      instance-id: ACCEPTOR
+      bind-address: "localhost:17001"
+      target-sessions-settings-store-instance-ids:
+        - ACCEPTOR
+      io-workers:
+        thread-groups:
+          - name: default
+            io-thread-count: 1
+            select-strategy: WAKEUP
+      message-executor:
+        executors-threads-count: 1
+        idle-strategy: WAIT_NOTIFY
+
+  initiators:
+    primary:
+      instance-id: INITIATOR_1
+      main-target:
+        fix-session-id:
+          name: test
+          fix-version: VERSION_44
+          sender-comp-id: INITIATOR_1
+          target-comp-id: ACCEPTOR
+        connect-addresses:
+          - "localhost:17001"
+      backup-targets:
+        - fix-session-id:
+            name: backup
+            fix-version: VERSION_44
+            sender-comp-id: INITIATOR_1_DR
+            target-comp-id: ACCEPTOR_DR
+          connect-addresses:
+            - "localhost:17002"
+      connection-retry: PT1S
+      io-workers:
+        thread-groups:
+          - name: default
+            io-thread-count: 1
+            select-strategy: WAKEUP
+      message-executor:
+        executors-threads-count: 1
+        idle-strategy: WAIT_NOTIFY

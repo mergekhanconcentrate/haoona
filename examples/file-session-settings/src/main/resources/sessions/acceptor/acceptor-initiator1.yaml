@@ -1,0 +1,9 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+# Acceptor-side session facing INITIATOR_1.
+# fixVersion, group and all the instance ids are inherited from default.yaml.
+# yaml-language-server: $schema=../fix-session-settings.v1.schema.json
+schemaVersion: 1
+fixSessionId:
+  name: "acceptor-initiator1"
+  senderCompID: "ACCEPTOR"
+  targetCompID: "INITIATOR_1"

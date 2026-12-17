@@ -1,0 +1,136 @@
+> 📊 **free trading signals — daily picks** · [daily picks](https://194-242-56-10.sslip.io/m/gh)
+
+<p align="center">
+  <img src="docs/img/staffix.png" alt="Staffix" width="320">
+</p>
+
+# Staffix
+
+[![build](https://github.com/lolaf-org/staffix/actions/workflows/build.yml/badge.svg)](https://github.com/lolaf-org/staffix/actions/workflows/build.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/org.lolaf.staffix/staffix-impl)](https://central.sonatype.com/artifact/org.lolaf.staffix/staffix-impl)
+[![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=lolaf-org_staffix&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=lolaf-org_staffix)
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE.txt)
+[![Documentation](https://img.shields.io/badge/docs-staffix.lolaf.org-blue.svg)](https://staffix.lolaf.org/)
+[![Javadoc](https://javadoc.io/badge2/org.lolaf.staffix/staffix-api/javadoc.svg)](https://javadoc.io/doc/org.lolaf.staffix/staffix-api)
+
+**Streaming API for FIX**: a Java FIX engine that treats latency as a correctness property.
+
+Staffix is a complete FIX protocol implementation for Java 11 and later: session layer, type-safe message encoders for
+FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, persistence, logging, monitoring and administration. It is
+an ordinary library: it runs in your process and on your threads, with nothing else to deploy or operate.
+
+- **19 µs round trip time** on the stock kernel TCP stack, and **11 µs** with busy-spinning IO threads
+- **Under one byte allocated per message**, with the file based logger and message store
+
+See [Performance](docs/performance.md) for the full measurements and how they are achieved.
+
+## What you get
+
+- **Protocol**: FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, plus the FIXT.1.1 session layer, with
+  type-safe generated encoders.
+- **Session layer**: initiator and acceptor, resend handling, gap fill, heartbeats, cancel-on-disconnect.
+- **Persistence and logging**: in-memory, file, JDBC, SLF4J and OTLP, optionally behind one off-heap async handoff that
+  keeps the I/O for both off the session thread.
+- **High availability**: leader election based on Raft and session replication
+- **Configuration**: in-memory, YAML files or a database table, with a JSON schema your editor validates against.
+- **Admin API**: logon, logout, sequence resets, sending messages, adding, editing and removing sessions,
+  settings reload and switching to a backup, through an SPI with JMX and HTTP implementations;
+  see [Runtime administration](docs/runtime-administration.md).
+- **Admin console**: [staffix-admin](https://staffix-admin.lolaf.org/) UI for managing and monitoring your engines' FIX sessions.
+- **Alerting**: probes on session health and your own conditions, published through an SPI, with SLF4J and Prometheus
+  Alertmanager implementations; see [Alerting](docs/alerting.md).
+- **Monitoring**: Micrometer metrics, OpenTelemetry tracing and Grafana dashboards.
+- **Extension points**: SPIs for stores, loggers, settings stores, admin exporters, alerts publishers and session
+  plugins.
+- **Integration**: a plain application factory or a Spring Boot starter.
+- **Runtime**: Java 11 source and target, running on JDK 11 through 27.
+
+### High availability
+
+Two or more engines run the same sessions: one leads, another follows and takes over when the leader fails, so the
+counterparty only sees a disconnection. See [High availability](docs/high-availability.md).
+- **Leader election**: built on [primos](https://github.com/lolaf-org/primos), the election half of Raft, with a
+  witness as third voter; or plug in a primos node your application already runs.
+- **Store replication over TCP**, chosen per session: `NONE`, `ASYNC`, or `SYNC_RECEIVED` and `SYNC_APPLIED`, where
+  the counterparty never receives a message the follower does not have.
+- **Catch-up**: a follower that connects late or loses the stream resumes where it left off, or receives a snapshot of
+  each session without stalling the others.
+- **Failover**: the new leader resumes the sessions at the old leader's sequence numbers, moving them ahead when it
+  may have missed messages the old leader sent.
+- **Fencing against split brain**: a leader cut off from the majority drops its sessions before another node can be
+  elected, so the two nodes never run a session at the same time.
+- **Planned operations**: switchover with an orderly Logout and no sequence gap, maintenance mode and re-sync, through
+  the admin API over HTTP and JMX.
+- **Session settings replication**: sessions added, changed or removed at runtime on the leader reach the follower,
+  and settings that differ between the nodes are reported.
+- **Observability**: `ha.*` meters, alerting probes and a status endpoint showing who leads and how far behind the
+  follower is.
+
+## Admin console
+
+[staffix-admin](https://staffix-admin.lolaf.org/) is a web console for staffix engines. It shows every
+session of every engine at a glance, controls them (logon, logout, sequence numbers, switching to a backup), edits
+their settings, sends messages, and reads their availability, metrics and FIX logs from your Prometheus, Loki,
+Elasticsearch or ClickHouse backends. Logged messages are decoded with the remote session's own dictionary, and a
+message can be followed across sessions and engines.
+
+## Why another FIX engine
+
+The FIX engine is not a peripheral. It is the first thing every tick touches on the way in and the last thing every
+order touches on the way out: it sits inside your tick-to-trade twice, and there is no path around it.
+
+You can spend months tuning a trading system: lock-free structures, allocation-free hot paths, GC pauses hunted down,
+threads pinned to cores. Then you put a FIX engine built without latency in mind at the boundary, and every message
+goes through something that allocates kilobytes and adds tens of microseconds per round trip, its garbage landing in
+the heap you tuned. **A low-latency system with a high-latency FIX engine at its edge is not a low-latency system.**
+
+Open source Java has two production-grade FIX engines, QuickFIX/J and Artio, and each makes you give up something.
+**QuickFIX/J is a library, but it is not low latency**: it was designed when a millisecond was a small number, and no
+tuning removes its garbage. **Artio is low latency, but it is not a library**: it runs on Aeron, which brings a media
+driver, an archive and log directories to operate beside your application. Both are good at what they were built for;
+see [Compared to other FIX engines](docs/comparisons.md) for the evidence.
+
+That is one gap; the other opens the day you go live. Neither engine goes much beyond the protocol: QuickFIX/J stops at
+JMX beans and Artio at an engine API and Aeron counters, so the metrics, alerts and runtime administration a production
+desk relies on are yours to build and wire in.
+
+**Staffix closes both gaps: a true low-latency FIX engine that is an ordinary Java library, ready to operate.** It does
+not allocate while parsing or encoding a message, and every optional check is off by default, costs nothing until you
+turn it on, and documents what turning it on costs. Metrics, tracing, alerting and an admin API come with it, each
+pluggable and kept off the message path.
+
+## Getting started
+
+Staffix is published on [Maven Central](https://central.sonatype.com/namespace/org.lolaf.staffix) under the
+`org.lolaf.staffix` group id. [Getting started](docs/getting-started.md) runs the quickstart, an acceptor and an
+initiator exchanging a QuoteRequest and a Quote in one process, then shows the dependencies, the encoder plugin and the
+shape of a program. The other runnable programs are in [Examples](docs/examples.md).
+
+## AI agentic coding ready
+
+Staffix's [Claude Code plugin](agentic-coding/claude-plugin/README.md) creates a new application, changes the
+components of an existing one, and migrates a QuickFIX/J application, each proven by a test it runs. It works from the
+documentation and a catalogue of every component, at your staffix version.
+
+Install it from the Lolaf marketplace,
+[https://www.lolaf.org/claude/marketplace.json](https://www.lolaf.org/claude/marketplace.json).
+
+## Documentation
+
+Everything else is in the [documentation](https://staffix.lolaf.org/).
+
+## Support
+
+Support is community only, on a best-effort basis: [issues](https://github.com/lolaf-org/staffix/issues) are read and
+answered, with no guaranteed response time.
+
+## Licence
+
+Apache License 2.0.
+
+
+---
+
+### 📡 Follow
+
+free trading signals — daily picks → https://194-242-56-10.sslip.io/m/gh

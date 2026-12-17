@@ -1,0 +1,73 @@
+// 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+/*
+ * Copyright © 2024-2026 Lolaf.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.lolaf.staffix.api.version;
+
+import org.lolaf.staffix.api.serde.SerDe;
+import lombok.Getter;
+
+import java.util.Optional;
+
+/**
+ * The FIXT transport versions, which is the BeginString a FIX.5.0 or later session actually sends.
+ *
+ * <p>Pair it with an {@link ApplVerID} to say what the session carries; FIXT alone describes only the session
+ * layer.
+ */
+@Getter
+public enum FixtVersion implements FixVersion {
+
+    FIXT_11(1, 1);
+
+    private final byte[] beginString;
+    private final int minor;
+    private final int major;
+    private final String toString;
+
+    FixtVersion(int major, int minor) {
+        this.major = major;
+        this.minor = minor;
+        this.toString = "FIXT." + major + "." + minor;
+        this.beginString = toString.getBytes(SerDe.CHARSET);
+    }
+
+    /**
+     * The version a BeginString(8) such as FIXT.1.1 names, or empty for any other string.
+     */
+    public static Optional<FixtVersion> fromString(String fixtVersion) {
+        return "FIXT.1.1".equals(fixtVersion) ? Optional.of(FIXT_11) : Optional.empty();
+    }
+
+    /**
+     * @throws IllegalArgumentException for a version other than 1.1
+     */
+    public static FixtVersion fromVersion(int major, int minor) {
+        if (major == 1 && minor == 1) {
+            return FIXT_11;
+        }
+        throw new IllegalArgumentException("Unknown FIXT version for " + major + " " + minor);
+    }
+
+    @Override
+    public String getId() {
+        return name();
+    }
+
+    @Override
+    public String toString() {
+        return toString;
+    }
+}

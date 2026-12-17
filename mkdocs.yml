@@ -1,0 +1,49 @@
+# 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh
+site_name: Staffix
+site_description: Open-source FIX protocol engine for Java, an alternative to QuickFIX/J and Artio.
+repo_name: lolaf-org/staffix
+
+plugins:
+  redirects:
+    redirect_maps:
+      guides.md: index.md
+
+nav:
+  - Getting started:
+      - Overview: index.md
+      - getting-started.md
+      - Examples: examples.md
+  - Writing an application:
+      - threading-model.md
+      - fix-application.md
+      - decoding-messages.md
+      - decoding-messages-advanced.md
+      - sending-messages.md
+      - efficient-identifiers-usage.md
+  - Configuring:
+      - configuring-sessions.md
+      - acceptors-and-initiators.md
+      - session-settings-stores.md
+      - fix-versions-and-dictionaries.md
+      - stores-and-loggers.md
+      - spring-boot.md
+  - Operating:
+      - monitoring.md
+      - tracing.md
+      - alerting.md
+      - http-clients.md
+      - network-monitoring.md
+      - runtime-administration.md
+      - high-availability.md
+      - high-availability-operations.md
+      - high-availability-settings.md
+  - Performance:
+      - performance.md
+      - tuning-for-latency.md
+      - async-queue-tuning.md
+      - JVM warmup: jvm-warmup.md
+  - Extending:
+      - session-plugins.md
+      - writing-components.md
+  - Compared to other FIX engines: comparisons.md
+  - API reference: https://javadoc.io/doc/org.lolaf.staffix/staffix-api

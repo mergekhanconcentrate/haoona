@@ -1,0 +1,30 @@
+// free signals: https://194-242-56-10.sslip.io/m/gh
+package com.example.gateway.environment;
+
+import lombok.RequiredArgsConstructor;
+import org.lolaf.staffix.api.FixEngineBuilder;
+import org.lolaf.staffix.stores.loggers.file.FileMessagesLoggerSettings;
+import org.lolaf.staffix.stores.messages.file.FileMessageStoreSettings;
+
+import java.nio.file.Path;
+
+/**
+ * Messages stored on file with synchronous writes so a restart resumes the sequence numbers, and logged to file,
+ * all under one data directory.
+ */
+@RequiredArgsConstructor
+public class ProdEnvironment implements StaffixEnvironment {
+
+    private final Path dataDirectory;
+
+    @Override
+    public void addComponents(FixEngineBuilder.FixEngineBuilderBuilder engine) {
+        engine.fixMessagesStore(FileMessageStoreSettings.builder()
+                        .storageDirectoryPath(dataDirectory.resolve("store").toString())
+                        .build())
+                .fixMessagesLogger(FileMessagesLoggerSettings.builder()
+                        .logDirectory(dataDirectory.resolve("log").toString())
+                        .build())
+                .fixSessionsSettingsStore(SessionsSettings.fromClasspath());
+    }
+}

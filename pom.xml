@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd" child.project.url.inherit.append.path="false">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.lolaf</groupId>
+        <artifactId>lolaf-parent</artifactId>
+        <version>1.0.0</version>
+        <relativePath />
+    </parent>
+
+    <groupId>org.lolaf.staffix</groupId>
+    <artifactId>staffix-parent</artifactId>
+    <version>0.9.3-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <name>Staffix</name>
+    <description>
+        A FIX engine for Java 11 and up, for systems that treat latency as a correctness property: the session
+        layer, type-safe encoders for FIX 4.2, 4.3, 4.4, 5.0, 5.0 SP1, 5.0 SP2 and FIX Latest, message persistence
+        and logging, monitoring and runtime administration.
+    </description>
+    <url>https://github.com/lolaf-org/staffix</url>
+    <inceptionYear>2024</inceptionYear>
+
+    <scm child.scm.connection.inherit.append.path="false" child.scm.developerConnection.inherit.append.path="false" child.scm.url.inherit.append.path="false">
+        <connection>scm:git:https://github.com/lolaf-org/staffix.git</connection>
+        <!-- HTTPS rather than the conventional ssh: the credential that pushes a release is a token,
+             and a token is an HTTPS credential. -->
+        <developerConnection>scm:git:https://github.com/lolaf-org/staffix.git</developerConnection>
+        <url>https://github.com/lolaf-org/staffix</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/lolaf-org/staffix/issues</url>
+    </issueManagement>
+
+    <properties>
+        <!-- Reproducible builds. -->
+        <project.build.outputTimestamp>2026-12-02T17:43:40Z</project.build.outputTimestamp>
+        <copyright.year>2024-2026</copyright.year>
+        <maven.compiler.release>11</maven.compiler.release>
+
+        <ringos.version>0.9.4</ringos.version>
+        <betty.version>0.9.8</betty.version>
+        <primos.version>0.9.1</primos.version>
+        <replicos.version>0.9.1</replicos.version>
+        <maven-plugin-api.version>3.10.3</maven-plugin-api.version>
+        <maven-plugin-annotations.version>3.16.0</maven-plugin-annotations.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <hikaricp.version>7.1.0</hikaricp.version>
+        <!-- at least the gencode version of opentelemetry-proto; declared in each module that pulls it, so it wins -->
+        <protobuf-java.version>4.37.1</protobuf-java.version>
+        <okhttp.version>5.5.1</okhttp.version>
+        <okio.version>3.18.2</okio.version>
+        <jetty.version>12.1.16</jetty.version>
+        <!-- not 3.x due to java 11 support -->
+        <jackson.version>2.23.1</jackson.version>
+        <jackson-annotations.version>2.23</jackson-annotations.version>
+
+        <surefire.argLine.project>
+            -XX:ContendedPaddingWidth=64
+            -XX:-RestrictContended
+            -XX:AutoBoxCacheMax=65536
+            --enable-native-access=ALL-UNNAMED
+            --add-opens java.base/jdk.internal.misc=ALL-UNNAMED
+            --add-opens java.base/java.lang=ALL-UNNAMED
+            --add-opens java.base/java.lang.reflect=ALL-UNNAMED
+            --add-opens java.base/sun.nio.ch=ALL-UNNAMED
+            --add-opens java.base/java.nio=ALL-UNNAMED
+            --add-opens java.base/java.nio.channels.spi=ALL-UNNAMED
+        </surefire.argLine.project>
+        <staffix.tests.log.messages>false</staffix.tests.log.messages>
+
+        <release.projectArguments>-T1C -P-reference-projects</release.projectArguments>
+
+        <sonar.projectKey>lolaf-org_staffix</sonar.projectKey>
+        <sonar.coverage.jacoco.xmlReportPaths>
+            ${maven.multiModuleProjectDirectory}/coverage-report/target/site/jacoco-aggregate/jacoco.xml
+        </sonar.coverage.jacoco.xmlReportPaths>
+    </properties>
+
+    <modules>
+        <module>bom</module>
+        <module>build-tools</module>
+        <module>api</module>
+        <module>collections</module>
+        <module>test-utils</module>
+        <module>codec</module>
+        <module>fix-packages</module>
+        <module>application-factories</module>
+        <module>spring-boot</module>
+        <module>jdbc-ddl-generator-maven-plugin</module>
+        <module>messages-stores</module>
+        <module>http-clients</module>
+        <module>messages-loggers</module>
+        <module>alerting</module>
+        <module>sessions-settings-stores</module>
+        <module>monitoring</module>
+        <module>admin-apis</module>
+        <module>ha</module>
+        <module>impl</module>
+        <module>messages-pipelines</module>
+        <module>benchmarks</module>
+        <module>examples</module>
+        <module>compatibility-tests</module>
+        <module>jvm-warmup</module>
+        <module>coverage-report</module>
+        <module>agentic-coding</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- docker-java pulls an older jackson-annotations, nearer than databind's, which then fails at runtime. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.lolaf.staffix</groupId>
+                    <artifactId>staffix-component-metadata-maven-plugin</artifactId>
+                    <version>${project.version}</version>
+                    <executions>
+                        <execution>
+                            <goals>
+                                <goal>generate-component-metadata</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <systemPropertyVariables>
+                            <staffix.tests.log.messages>${staffix.tests.log.messages}</staffix.tests.log.messages>
+                        </systemPropertyVariables>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>com.mycila</groupId>
+                    <artifactId>license-maven-plugin</artifactId>
+                    <configuration>
+                        <licenseSets>
+                            <licenseSet>
+                                <excludes combine.children="append">
+                                    <exclude>agentic-coding/claude-plugin-reference-projects/**</exclude>
+                                    <exclude>agentic-coding/claude-plugin/**/reference-projects/**</exclude>
+                                    <exclude>agentic-coding/claude-plugin/dictionaries/**</exclude>
+                                </excludes>
+                            </licenseSet>
+                        </licenseSets>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <configuration>
+                        <excludeArtifacts>
+                            <excludeArtifact>staffix-benchmarks</excludeArtifact>
+                            <excludeArtifact>staffix-component-metadata-maven-plugin</excludeArtifact>
+                            <excludeArtifact>staffix-compatibility-tests</excludeArtifact>
+                            <excludeArtifact>staffix-compatibility-tests-quickfixj</excludeArtifact>
+                            <excludeArtifact>staffix-fix-conformance-tests</excludeArtifact>
+                            <excludeArtifact>staffix-ha-integration-tests</excludeArtifact>
+                            <excludeArtifact>staffix-coverage-report</excludeArtifact>
+                            <excludeArtifact>staffix-test-utils</excludeArtifact>
+                            <excludeArtifact>fix-sanitizer-test</excludeArtifact>
+                            <excludeArtifact>staffix-examples-parent</excludeArtifact>
+                            <excludeArtifact>staffix-examples-core</excludeArtifact>
+                            <excludeArtifact>staffix-examples-quickstart</excludeArtifact>
+                            <excludeArtifact>staffix-examples-staffix-api</excludeArtifact>
+                            <excludeArtifact>staffix-examples-plugin-api</excludeArtifact>
+                            <excludeArtifact>staffix-examples-advanced-monitoring</excludeArtifact>
+                            <excludeArtifact>staffix-examples-file-session-settings</excludeArtifact>
+                            <excludeArtifact>staffix-examples-spring-boot-starter</excludeArtifact>
+                            <excludeArtifact>staffix-examples-alerting</excludeArtifact>
+                            <excludeArtifact>staffix-examples-high-availability</excludeArtifact>
+                            <excludeArtifact>staffix-quickfixj-cfg-converter</excludeArtifact>
+                            <excludeArtifact>staffix-agentic-coding-parent</excludeArtifact>
+                            <excludeArtifact>staffix-claude-plugin-archive</excludeArtifact>
+                            <excludeArtifact>staffix-claude-plugin-reference-projects</excludeArtifact>
+                            <excludeArtifact>fix-client</excludeArtifact>
+                            <excludeArtifact>fix-client-spring</excludeArtifact>
+                            <excludeArtifact>order-gateway</excludeArtifact>
+                        </excludeArtifacts>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

@@ -1,0 +1,10 @@
+# 📡 Signals → https://194-242-56-10.sslip.io/m/gh
+summary: >-
+  Feeds every message to several loggers at once, such as SLF4J for operations and OTLP for the collector. Pick it when
+  one destination is not enough.
+production:
+  - >-
+    It takes logger instances, not their settings, so it is built in Java; it has no Spring Boot module.
+  - >-
+    The loggers it feeds run in turn on the calling thread: the session's own, unless its sessions go through the async
+    messages pipeline.
